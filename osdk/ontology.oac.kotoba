@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-7321
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.prepressworkshopcoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-7321")
+  (:iri-base "https://itonami.cloud/ns/prepress-workshop-coordination#")
+
+  (class :prepress-workshop-coordination/PrepressWorkshop
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/workshopName :prepress-workshop-coordination/facilityCode :prepress-workshop-coordination/operatingSince :prepress-workshop-coordination/isActive])
+    (:invariant "The actor must follow the pipeline :intake -> :advise -> :govern -> :decide -> :commit with optional :request-approval and :hold branches; n")
+    (:meaning "governed-actor"))
+
+  (class :prepress-workshop-coordination/CrewMember
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/crewName :prepress-workshop-coordination/iscoCode :prepress-workshop-coordination/certificationLevel :prepress-workshop-coordination/joinedAt])
+    (:invariant "The advisor must produce a recommendation before the governor stage; no decision may be recorded without prior advisory output.")
+    (:meaning "advisory-node"))
+
+  (class :prepress-workshop-coordination/PrintJob
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/jobTitle :prepress-workshop-coordination/estimatedHours :prepress-workshop-coordination/priority :prepress-workshop-coordination/scheduledStart])
+    (:invariant "The governor must independently evaluate each decision; no governor decision may be auto-approved without explicit policy authorization.")
+    (:meaning "governance-gate"))
+
+  (class :prepress-workshop-coordination/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/materialType :prepress-workshop-coordination/quantity :prepress-workshop-coordination/unitCost :prepress-workshop-coordination/orderedAt])
+    (:invariant "All state transitions must be persisted to the store before any downstream stage executes; no in-memory-only state is permitted.")
+    (:meaning "persistent-state"))
+
+  (class :prepress-workshop-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/decisionOutcome :prepress-workshop-coordination/governorId :prepress-workshop-coordination/decidedAt :prepress-workshop-coordination/requiresApproval])
+    (:invariant "All scheduling and coordination operations must satisfy the physics.edn solver constraints; no job may be scheduled in violation of physical")
+    (:meaning "process-physics-constraint"))
+
+  (class :prepress-workshop-coordination/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:prepress-workshop-coordination/DomainGovernedArtifact])
+    (:primary-key :prepress-workshop-coordination/entityId)
+    (:required [:prepress-workshop-coordination/entityId :prepress-workshop-coordination/pipelineStage :prepress-workshop-coordination/actorId :prepress-workshop-coordination/recordedAt :prepress-workshop-coordination/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit record capturing state transitions in the actor pipeline for compliance and traceability."))
+
+  (relation :prepress-workshop-coordination/workshopCrewAssignment
+    (:from :prepress-workshop-coordination/PrepressWorkshop)
+    (:to :prepress-workshop-coordination/CrewMember)
+    (:foreign-key :prepress-workshop-coordination/entityId))
+
+  (relation :prepress-workshop-coordination/workshopPrintJobSchedule
+    (:from :prepress-workshop-coordination/PrepressWorkshop)
+    (:to :prepress-workshop-coordination/PrintJob)
+    (:foreign-key :prepress-workshop-coordination/entityId))
+
+  (relation :prepress-workshop-coordination/printJobSupplyDependency
+    (:from :prepress-workshop-coordination/PrintJob)
+    (:to :prepress-workshop-coordination/SupplyOrder)
+    (:foreign-key :prepress-workshop-coordination/entityId))
+
+  (relation :prepress-workshop-coordination/printJobGovernorDecision
+    (:from :prepress-workshop-coordination/PrintJob)
+    (:to :prepress-workshop-coordination/GovernorDecision)
+    (:foreign-key :prepress-workshop-coordination/entityId))
+
+  (relation :prepress-workshop-coordination/governorDecisionAuditTrail
+    (:from :prepress-workshop-coordination/GovernorDecision)
+    (:to :prepress-workshop-coordination/AuditLedgerEntry)
+    (:foreign-key :prepress-workshop-coordination/entityId))
+
+  (action :prepress-workshop-coordination/register-crew-member
+    (:target :prepress-workshop-coordination/CrewMember)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new pre-press technician into the workshop crew roster under governor oversight."))
+
+  (action :prepress-workshop-coordination/schedule-print-job
+    (:target :prepress-workshop-coordination/PrintJob)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new print job entry and assigns it to the workshop schedule with priority and timing."))
+
+  (action :prepress-workshop-coordination/place-supply-order
+    (:target :prepress-workshop-coordination/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiates a supply order for pre-press materials linked to an active print job."))
+
+  (action :prepress-workshop-coordination/record-governor-decision
+    (:target :prepress-workshop-coordination/GovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Logs a governor decision outcome (ok, escalate, hold, reject) for a print job pipeline stage."))
+
+  (action :prepress-workshop-coordination/append-audit-entry
+    (:target :prepress-workshop-coordination/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit ledger entry recording a state transition in the actor pipeline."))
+
+)
